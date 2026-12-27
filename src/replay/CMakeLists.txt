@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(JetsonReplay)
+set(TARGET jetson_replay)
+add_executable(${TARGET} ${CMAKE_CURRENT_SOURCE_DIR}/src/jetson_replay.cpp)
+target_link_libraries(${TARGET} PRIVATE quasar_common EGL)
+target_compile_options(${TARGET} PRIVATE -Wunused-variable)

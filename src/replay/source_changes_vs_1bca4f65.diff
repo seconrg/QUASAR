@@ -1,0 +1,77 @@
+--- apps/Common/include/Receivers/QUASARReceiver.h.orig	2026-12-12 18:10:43.916526776 -0500
++++ apps/Common/include/Receivers/QUASARReceiver.h	2026-12-12 18:10:43.924526799 -0500
+@@ -81,6 +81,7 @@
+     void setViewSphereDiameter(float viewSphereDiameter) { this->viewSphereDiameter = viewSphereDiameter; }
+ 
+     QuadFrame::FrameType loadFromFiles(const Path& dataPath);
++    QuadFrame::FrameType loadFrameFromFiles(const Path& dataPath, bool residual);   // Jetson replay (2026-12-12)
+     virtual QuadFrame::FrameType loadFromMemory(const std::vector<char>& inputData);
+ 
+     QuadFrame::FrameType recvData();
+--- apps/Common/src/Receivers/QUASARReceiver.cpp.orig	2026-12-12 18:10:43.920526787 -0500
++++ apps/Common/src/Receivers/QUASARReceiver.cpp	2026-12-12 18:10:43.924526799 -0500
+@@ -635,3 +635,54 @@
+ 
+     return frame->frameType;
+ }
++
++// Added for the Jetson replay (2026-12-12; additive, not used by any other app): load one exported server frame and
++// rebuild it ONCE, as streaming does. loadFromFiles() rebuilds a frame twice (reference, then residual) and resets
++// the per-layer stats vectors. Reference frame: visible + hidden + wide-FoV layers from quads<l>/depthOffsets<l>;
++// residual frame: updated/revealed visible quads + hidden + wide-FoV layers (the visible reference mesh is kept from
++// the previous reference frame, as in streaming).
++QuadFrame::FrameType QUASARReceiver::loadFrameFromFiles(const Path& dataPath, bool residual) {
++    stats.loadTimeMs = 0.0;
++    stats.decompressTimeMs = 0.0;
++    double startTime = timeutils::getTimeMicros();
++
++    videoAtlasTexture.loadFromFile(dataPath / "color.jpg", true, true);
++    alphaAtlasTexture.loadFromFile(dataPath / "alpha.png", true, false);
++
++    const auto& metadata = FileIO::loadFromBinaryFile(dataPath / "metadata.bin");
++    Params params;
++    std::memcpy(&params, metadata.data(), metadata.size());
++    if (params.numLayers != maxLayers) {
++        throw std::runtime_error("loadFrameFromFiles: layer count does not match");
++    }
++    remoteCameraWideFOV.setFovyDegrees(params.wideFOV);
++    setViewSphereDiameter(params.viewSphereDiameter);
++
++    frameInUse->cameraPose.loadFromFile(dataPath / "camera.bin");
++    frameInUse->cameraPose.copyPoseToCamera(remoteCamera);
++    frameInUse->cameraPose.copyPoseToCamera(remoteCameraWideFOV, false);
++
++    if (!residual) {
++        for (int layer = 0; layer < maxLayers; layer++) {
++            referenceFrames[layer].loadFromFiles(dataPath, layer);
++        }
++        stats.loadTimeMs += timeutils::microsToMillis(timeutils::getTimeMicros() - startTime);
++        startTime = timeutils::getTimeMicros();
++        frameInUse->frameType = QuadFrame::FrameType::REFERENCE;
++        frameInUse->decompressReferenceHiddenLayersWideFOV(threadPool, referenceFrames);
++    }
++    else {
++        for (int layer = 1; layer < maxLayers; layer++) {
++            referenceFrames[layer].loadFromFiles(dataPath, layer);
++        }
++        residualFrame.loadFromFiles(dataPath);
++        stats.loadTimeMs += timeutils::microsToMillis(timeutils::getTimeMicros() - startTime);
++        startTime = timeutils::getTimeMicros();
++        frameInUse->frameType = QuadFrame::FrameType::RESIDUAL;
++        frameInUse->decompressResidualFrame(threadPool, residualFrame);
++        frameInUse->decompressHiddenLayersWideFOV(threadPool, referenceFrames);
++    }
++    stats.decompressTimeMs = timeutils::microsToMillis(timeutils::getTimeMicros() - startTime);
++
++    return reconstructFrame(frameInUse);
++}
+--- apps/CMakeLists.txt.orig	2026-12-12 18:10:43.920526787 -0500
++++ apps/CMakeLists.txt	2026-12-12 18:11:03.988530021 -0500
+@@ -14,4 +14,5 @@
+ add_subdirectory(quadstream)
+ add_subdirectory(quasar)
+ add_subdirectory(hybrid)
+-add_subdirectory(deltavr)
++# add_subdirectory(deltavr)   # not in commit 1bca4f65; not needed by the client (Jetson replay)
++add_subdirectory(jetson_replay)
+NEW FILES: apps/jetson_replay/CMakeLists.txt apps/jetson_replay/src/jetson_replay.cpp (copies in replay/)
