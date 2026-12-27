@@ -20,6 +20,8 @@ meshes, and the draw. It has no history and is not meant to be merged.
 Inputs are in five separate branches, `jetson_data_<scene>`, each with `<scene>/quasar_frames` (server frames
 626-691 of QUASAR's default configuration at 1920x1080, as exported by its simulator: quad and depth-offset
 streams of the five layers, colour atlas, camera) and `<scene>/sel` (299 payloads of the visible layer).
+A data branch that does not exist has not been uploaded yet; `fetch_data.sh` then reports that the download
+failed, and `SCENES="..."` limits a run to the scenes that are there.
 
 ## What is measured
 

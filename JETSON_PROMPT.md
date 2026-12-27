@@ -69,6 +69,12 @@ the visible layer). `manifests/<scene>.sha256` lists every file.
   and run `./fetch_data.sh robot_lab`, which then only checks them. If the check fails, remove the links and let
   the script download that scene.
 - Download the rest: `./fetch_data.sh sponza sun_temple viking_village san_miguel` (146 to 785 MB per scene).
+- If a download fails because the branch `jetson_data_<scene>` does not exist, that scene's inputs have not been
+  uploaded yet. Do not look for them elsewhere. Look on this machine for an older copy of that scene's exported
+  frames (the 2026-12-12 study replayed Sponza and Sun Temple), link it as above and let the script check it; a
+  scene whose `sel` payloads are missing cannot be run. Tell me which scenes are ready and which are not, and go
+  on with the ready ones: `SCENES="robot_lab <ready scenes>" ./run_jetson_five_scenes.sh run`. Robot Lab stays
+  first in the list. The other scenes can be added later with the same command; finished steps are skipped.
 
 ## Step 4: look before running
 
